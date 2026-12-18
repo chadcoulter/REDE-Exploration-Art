@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 PY="${PY:-python3}"
 
-echo "[1/4] building WASM renderer..."
+echo "[1/4] generating wordmark + building WASM renderer..."
+"$PY" make_wordmark.py
 rustc --target wasm32-unknown-unknown -O --crate-type cdylib renderer.rs -o bloom.wasm
 
 echo "[2/4] building native harness and rendering preview frames..."

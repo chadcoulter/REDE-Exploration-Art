@@ -20,6 +20,40 @@ static mut LAST_CX: f64 = 400.0;
 static mut LAST_CY: f64 = 400.0;
 static mut LAST_T: f64 = -1.0;
 
+include!("wordmark_meta.rs");
+static WM: &[u8] = include_bytes!("wordmark.rgba");
+
+// Blit the stationary REDΣ wordmark (alpha-over) centered, on top of the furniture.
+// Drawn in the framebuffer so it appears in the canvas AND any exported frames/GIF.
+fn blit_wordmark() {
+    if WM.len() < WM_W * WM_H * 4 { return; }
+    let ox = (W as isize - WM_W as isize) / 2;
+    let oy = (H as isize - WM_H as isize) / 2;
+    for y in 0..WM_H {
+        for x in 0..WM_W {
+            let i = (y * WM_W + x) * 4;
+            let a = WM[i + 3] as u32;
+            if a == 0 { continue; }
+            let dx = ox + x as isize;
+            let dy = oy + y as isize;
+            if dx < 0 || dy < 0 || dx >= W as isize || dy >= H as isize { continue; }
+            let di = (dy as usize * W + dx as usize) * 4;
+            unsafe {
+                let p = base().add(di);
+                let ar = a * 257;
+                let dr = *p as u32;
+                let dg = *p.add(1) as u32;
+                let db = *p.add(2) as u32;
+                let inv = 65535 - ar;
+                *p = ((WM[i] as u32 * ar + dr * inv) / 65535) as u8;
+                *p.add(1) = ((WM[i + 1] as u32 * ar + dg * inv) / 65535) as u8;
+                *p.add(2) = ((WM[i + 2] as u32 * ar + db * inv) / 65535) as u8;
+                *p.add(3) = 255;
+            }
+        }
+    }
+}
+
 #[inline(always)]
 fn base() -> *mut u8 {
     core::ptr::addr_of_mut!(FB).cast::<u8>()
@@ -289,8 +323,6 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64) -> i32 {
     // shockwave ring from click point
     if shock > 0.0 {
         let sr = 40.0 + age * 420.0;
-        let alpha = (shock * 180.0) as u8;
-        // draw ring via additive disc difference: approximate with a thick additive line loop using discs at radius
         let steps = 96;
         let mut s = 0;
         while s <= steps {
@@ -300,8 +332,10 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64) -> i32 {
             disc(rx, ry, 3.0, (60 + shock as i32 * 120) as u8, (200 + shock as i32 * 55) as u8, 120, true);
             s += 1;
         }
-        let _ = alpha;
     }
+
+    // stationary REDΣ wordmark on top (in framebuffer, so it shows in canvas and previews)
+    blit_wordmark();
 
     0
 }
