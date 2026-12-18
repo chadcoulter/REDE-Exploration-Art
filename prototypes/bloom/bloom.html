@@ -85,9 +85,10 @@
   async function init() {
     try {
       const bytes = await getWasmBytes();
-      const mod = await WebAssembly.compile(bytes);
-      const inst = await WebAssembly.instantiate(mod, {});
-      const ex = inst.instance.exports;
+      // instantiate from bytes -> resolves to { instance, module }; tolerate a bare Instance too
+      const res = await WebAssembly.instantiate(bytes, {});
+      const instance = res.instance || res;
+      const ex = instance.exports;
       memory = ex.memory;
       fbPtr = ex.fb_ptr();
       fbLen = ex.fb_len();
