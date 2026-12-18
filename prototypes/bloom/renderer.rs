@@ -24,8 +24,10 @@ include!("wordmark_meta.rs");
 static WM: &[u8] = include_bytes!("wordmark.rgba");
 
 // Blit the stationary REDΣ wordmark (alpha-over) centered, on top of the furniture.
+// A traveling shine sweep brightens the glyph fill as it crosses (animation inside
+// the text); the dark outline is left untouched so legibility holds.
 // Drawn in the framebuffer so it appears in the canvas AND any exported frames/GIF.
-fn blit_wordmark() {
+fn blit_wordmark(t: f64) {
     if WM.len() < WM_W * WM_H * 4 { return; }
     let ox = (W as isize - WM_W as isize) / 2;
     let oy = (H as isize - WM_H as isize) / 2;
@@ -34,6 +36,23 @@ fn blit_wordmark() {
             let i = (y * WM_W + x) * 4;
             let a = WM[i + 3] as u32;
             if a == 0 { continue; }
+            let mut rr = WM[i] as u32;
+            let mut gg = WM[i + 1] as u32;
+            let mut bb = WM[i + 2] as u32;
+            let sum = rr + gg + bb;
+            if sum > 400 {
+                // traveling diagonal shine band
+                let sweep = (x as f64 * 0.035 + y as f64 * 0.02 - t * 4.0).sin();
+                let s = sweep * 0.5 + 0.5;
+                let boost = 1.0 + 1.1 * s * s;
+                rr = (rr as f64 * boost) as u32;
+                gg = (gg as f64 * boost) as u32;
+                bb = (bb as f64 * boost) as u32;
+                let w = (s * s * 120.0) as u32; // push toward white at the band peak
+                rr = (rr + w).min(255);
+                gg = (gg + w).min(255);
+                bb = (bb + w).min(255);
+            }
             let dx = ox + x as isize;
             let dy = oy + y as isize;
             if dx < 0 || dy < 0 || dx >= W as isize || dy >= H as isize { continue; }
@@ -45,12 +64,77 @@ fn blit_wordmark() {
                 let dg = *p.add(1) as u32;
                 let db = *p.add(2) as u32;
                 let inv = 65535 - ar;
-                *p = ((WM[i] as u32 * ar + dr * inv) / 65535) as u8;
-                *p.add(1) = ((WM[i + 1] as u32 * ar + dg * inv) / 65535) as u8;
-                *p.add(2) = ((WM[i + 2] as u32 * ar + db * inv) / 65535) as u8;
+                *p = ((rr * ar + dr * inv) / 65535) as u8;
+                *p.add(1) = ((gg * ar + dg * inv) / 65535) as u8;
+                *p.add(2) = ((bb * ar + db * inv) / 65535) as u8;
                 *p.add(3) = 255;
             }
         }
+    }
+}
+
+// Animated motes drifting inside the wordmark area (behind the glyphs).
+fn draw_logo_interior(t: f64) {
+    let mw0 = 92.0; let mw1 = 708.0;
+    let mh0 = 291.0; let mh1 = 509.0;
+    let bw = mw1 - mw0; let bh = mh1 - mh0;
+    let npart = 110;
+    let mut i = 0;
+    while i < npart {
+        let f = i as f64;
+        let bx = mw0 + bw * (0.10 + 0.80 * (f * 0.61803398875).fract());
+        let by = mh0 + bh * (0.12 + 0.76 * (f * 0.41421356237).fract());
+        let rad = 5.0 + (f * 0.23).fract() * 16.0;
+        let spd = 0.35 + (f * 0.17).fract() * 1.15;
+        let ph = f * 2.39996322973;
+        let x = bx + rad * (t * spd + ph).cos();
+        let y = by + rad * 0.65 * (t * spd * 1.27 + ph).sin();
+        let br = 30.0 + (f * 0.37).fract() * 220.0;
+        let rr = 0.8 + (f * 0.11).fract() * 2.0;
+        let (r, g, b) = match i % 3 {
+            0 => (120u8, 255u8, 220u8),
+            1 => (80u8, 255u8, 150u8),
+            _ => (150u8, 255u8, 255u8),
+        };
+        let k = br / 255.0;
+        disc(x, y, rr, (r as f64 * k) as u8, (g as f64 * k) as u8, (b as f64 * k) as u8, true);
+        i += 1;
+    }
+}
+
+// Neon-bordered rounded frame around the wordmark: pulsing glow + a bright comet
+// traveling around the perimeter.
+fn draw_logo_frame(t: f64) {
+    let fw = 672.0; let fh = 274.0; let fr = 24.0;
+    let cx = W as f64 / 2.0; let cy = H as f64 / 2.0;
+    let n = 240;
+    let pulse = 0.72 + 0.28 * (t * 1.8).sin();
+    let p = round_rect_perimeter(fw, fh, fr);
+    let mut k = 0;
+    while k < n {
+        let s0 = k as f64 / n as f64 * p;
+        let s1 = (k + 1) as f64 / n as f64 * p;
+        let (ax, ay) = round_rect_point(fw, fh, fr, s0);
+        let (bx, by) = round_rect_point(fw, fh, fr, s1);
+        let (ax, ay, bx, by) = (ax + cx, ay + cy, bx + cx, by + cy);
+        glow_line(ax, ay, bx, by, 14.0, 0, (120.0 * pulse) as u8, (60.0 * pulse) as u8, true); // wide halo
+        glow_line(ax, ay, bx, by, 3.0, (110.0 * pulse) as u8, (255.0 * pulse) as u8, (185.0 * pulse) as u8, true); // core
+        glow_line(ax, ay, bx, by, 1.2, (200.0 * pulse) as u8, 255, (235.0 * pulse) as u8, true); // white-hot spine
+        k += 1;
+    }
+    // traveling comet
+    let speed = 0.55;
+    let com = (t * speed).rem_euclid(1.0) * p;
+    let segs = 26;
+    let len = 0.20 * p;
+    let mut c = 0;
+    while c < segs {
+        let s0 = com + c as f64 / segs as f64 * len;
+        let s1 = com + (c + 1) as f64 / segs as f64 * len;
+        let (ax, ay) = round_rect_point(fw, fh, fr, s0);
+        let (bx, by) = round_rect_point(fw, fh, fr, s1);
+        glow_line(ax + cx, ay + cy, bx + cx, by + cy, 6.0, 200, 255, 240, true);
+        c += 1;
     }
 }
 
@@ -241,6 +325,53 @@ fn ellipse_ring3d(rx: f64, ry: f64, z: f64, steps: usize, out: &mut Vec<(f64, f6
     }
 }
 
+// ---- rounded-rect border (for the neon frame around the wordmark) ----
+fn round_rect_perimeter(w: f64, h: f64, r: f64) -> f64 {
+    let r = r.min(w / 2.0).min(h / 2.0);
+    2.0 * (w - 2.0 * r) + 2.0 * (h - 2.0 * r) + 2.0 * std::f64::consts::PI * r
+}
+
+// point at arc-length s (in [0,P)) around a rounded rect centered at origin
+fn round_rect_point(w: f64, h: f64, r: f64, s: f64) -> (f64, f64) {
+    let r = r.min(w / 2.0).min(h / 2.0);
+    let p = round_rect_perimeter(w, h, r);
+    let s = s.rem_euclid(p);
+    let top = w - 2.0 * r;
+    let right = h - 2.0 * r;
+    let arcq = std::f64::consts::FRAC_PI_2 * r;
+    let (x0, y0, x1, y1) = (-w / 2.0, -h / 2.0, w / 2.0, h / 2.0);
+    let (tx, ty) = (x0 + r, y0 + r);
+    let (trx, try_) = (x1 - r, y0 + r);
+    let (brx, bry) = (x1 - r, y1 - r);
+    let (blx, bly) = (x0 + r, y1 - r);
+    let mut acc = 0.0;
+    // top straight (tx, y0) -> (trx, y0)
+    if s < acc + top { let u = (s - acc) / top.max(1e-9); return (tx + (trx - tx) * u, y0); }
+    acc += top;
+    // TR arc: center (trx, try_), -90deg -> 0deg
+    if s < acc + arcq { let u = (s - acc) / arcq; let a = -std::f64::consts::FRAC_PI_2 + u * std::f64::consts::FRAC_PI_2; return (trx + r * a.cos(), try_ + r * a.sin()); }
+    acc += arcq;
+    // right straight (x1, try_) -> (x1, bry)
+    if s < acc + right { let u = (s - acc) / right.max(1e-9); return (x1, try_ + (bry - try_) * u); }
+    acc += right;
+    // BR arc: center (brx, bry), 0 -> 90deg
+    if s < acc + arcq { let u = (s - acc) / arcq; let a = u * std::f64::consts::FRAC_PI_2; return (brx + r * a.cos(), bry + r * a.sin()); }
+    acc += arcq;
+    // bottom straight (brx, y1) -> (blx, y1)
+    if s < acc + top { let u = (s - acc) / top.max(1e-9); return (brx + (blx - brx) * u, y1); }
+    acc += top;
+    // BL arc: center (blx, bly), 90 -> 180deg
+    if s < acc + arcq { let u = (s - acc) / arcq; let a = std::f64::consts::FRAC_PI_2 + u * std::f64::consts::FRAC_PI_2; return (blx + r * a.cos(), bly + r * a.sin()); }
+    acc += arcq;
+    // left straight (x0, bly) -> (x0, ty)
+    if s < acc + right { let u = (s - acc) / right.max(1e-9); return (x0, bly + (ty - bly) * u); }
+    acc += right;
+    // TL arc: center (tx, ty), 180 -> 270deg
+    let u = (s - acc) / arcq.max(1e-9);
+    let a = std::f64::consts::PI + u * std::f64::consts::FRAC_PI_2;
+    (tx + r * a.cos(), ty + r * a.sin())
+}
+
 // ---- end 3D helpers ----
 
 #[no_mangle]
@@ -398,8 +529,10 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64) -> i32 {
         }
     }
 
-    // stationary REDΣ wordmark on top (in framebuffer, so it shows in canvas and previews)
-    blit_wordmark();
+    // logo interior (motes behind glyphs), neon frame, then the wordmark with its shine sweep
+    draw_logo_interior(t);
+    draw_logo_frame(t);
+    blit_wordmark(t);
 
     0
 }
