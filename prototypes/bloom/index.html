@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>REDΣ — Bloom (prototype)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: #000;
+    font-family: Georgia, 'Times New Roman', serif;
+  }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  #stage {
+    position: relative;
+    width: min(92vmin, 760px);
+    aspect-ratio: 1 / 1;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 0 60px #0a2a12, 0 0 120px #061a0c;
+    background: #000;
+  }
+  #stage canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+  }
+  /* Stationary REDΣ wordmark overlay — never animates */
+  #wordmark {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+    user-select: none;
+  }
+  #wordmark span {
+    font-size: clamp(28px, 11vmin, 96px);
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #e9ffb0;
+    /* dark contact shadow for legibility over the bright center */
+    text-shadow:
+      0 0 2px #000, 0 2px 6px #000,
+      0 0 10px rgba(0,0,0,0.9),
+      0 0 18px rgba(120,255,60,0.85),
+      0 0 42px rgba(60,255,120,0.55),
+      0 0 90px rgba(40,220,120,0.35);
+  }
+  #hint {
+    position: absolute; left: 12px; bottom: 10px;
+    color: #7fbf8a; font-size: 12px; letter-spacing: 0.12em;
+    text-transform: uppercase; pointer-events: none; opacity: 0.7;
+    font-family: 'Spline Sans', Inter, system-ui, sans-serif;
+  }
+  #err {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    color: #ff8a8a; text-align: center; padding: 24px; font-size: 14px;
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="c" width="800" height="800"></canvas>
+    <div id="wordmark"><span>RED&#931;</span></div>
+    <div id="hint">click to bloom</div>
+    <div id="err"></div>
+  </div>
+
+  <script>
+  "use strict";
+  const W = 800, H = 800;
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const imgData = ctx.createImageData(W, H);
+  const errEl = document.getElementById('err');
+
+  // WASM instance state
+  let memory = null, fbPtr = 0, fbLen = 0, render = null;
+  let ready = false;
+
+  // interaction state (in canvas pixels)
+  let cx = W / 2, cy = H / 2;
+  let lastClick = -1e9; // ms; large negative => no bloom
+
+  function showErr(msg) {
+    errEl.textContent = msg;
+    errEl.style.display = 'flex';
+  }
+
+  async function getWasmBytes() {
+    if (window.BLOOM_WASM_B64) {
+      const bin = atob(window.BLOOM_WASM_B64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    }
+    const r = await fetch('bloom.wasm');
+    if (!r.ok) throw new Error('bloom.wasm not found (serve over http, or use bloom.html)');
+    return new Uint8Array(await r.arrayBuffer());
+  }
+
+  async function init() {
+    try {
+      const bytes = await getWasmBytes();
+      const mod = await WebAssembly.compile(bytes);
+      const inst = await WebAssembly.instantiate(mod, {});
+      const ex = inst.instance.exports;
+      memory = ex.memory;
+      fbPtr = ex.fb_ptr();
+      fbLen = ex.fb_len();
+      render = ex.render;
+      if (fbLen !== W * H * 4) throw new Error('unexpected fb_len ' + fbLen);
+      ready = true;
+    } catch (e) {
+      showErr('Failed to load WASM: ' + e.message);
+      console.error(e);
+    }
+  }
+
+  function frame(nowMs) {
+    if (!ready) return;
+    const t = nowMs / 1000;
+    const age = (nowMs - lastClick) / 1000; // >1000 => settled
+    render(t, cx, cy, age);
+    const fb = new Uint8Array(memory.buffer, fbPtr, fbLen);
+    imgData.data.set(fb);
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  let last = 0;
+  function loop(nowMs) {
+    if (!last) last = nowMs;
+    frame(nowMs);
+    requestAnimationFrame(loop);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (W / r.width);
+    const y = (e.clientY - r.top) * (H / r.height);
+    cx = Math.max(0, Math.min(W, x));
+    cy = Math.max(0, Math.min(H, y));
+    lastClick = performance.now();
+  });
+
+  init().then(() => {
+    if (ready) requestAnimationFrame(loop);
+  });
+  </script>
+</body>
+</html>

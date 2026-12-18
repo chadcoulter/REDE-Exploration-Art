@@ -32,6 +32,14 @@ python3 build_gif.py
 `build_gif.py` expects `game_physics_executable.wat` (or `.wasm`) and the sigil PNG at
 the paths it hardcodes — adjust `WAT_PATH` / `SIGIL_PATH` if you move assets.
 
+## Prototype
+
+`prototypes/bloom/` — Option 4 (bloom / geometric reaction) prototype: a WASM renderer
+draws the REDΣ emblem furniture (hex, ribbons, 6 marked tiles, 6 gems, grid) and a
+click seeds a bloom that expands and eases back; the REDΣ wordmark stays a stationary
+overlay. Open `prototypes/bloom/bloom.html` (double-click) or read
+`prototypes/bloom/README.md`.
+
 ## Source
 
 The SVL spec and the compiler fixes (primitive types, struct field typing, `sqrt`/
