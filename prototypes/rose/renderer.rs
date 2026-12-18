@@ -140,15 +140,29 @@ fn petal(bx: f64, by: f64, ang: f64, pl: f64, hw: f64, r: u8, g: u8, b: u8, alph
             // teardrop profile: pointed base, widest mid-outer, pointed tip
             let prof = (d.min(1.0).max(0.0) * std::f64::consts::PI).sin().powf(0.75);
             if ly.abs() <= hw * prof {
+                // Shaded edges (no outline): darken softly toward the petal rim and
+                // a touch toward the base, so each petal reads as a form with volume.
+                let edge_t = if hw * prof > 1e-6 {
+                    (ly.abs() / (hw * prof)).min(1.0)
+                } else {
+                    1.0
+                };
+                let sh = (1.0
+                    - 0.26 * edge_t.powf(2.0)
+                    - 0.08 * (1.0 - d).powi(2))
+                    .max(0.0);
+                let sr = (r as f64 * sh) as u8;
+                let sg = (g as f64 * sh) as u8;
+                let sb = (b as f64 * sh) as u8;
                 unsafe {
                     let i = (y as usize * W + x as usize) * 4;
                     let p = base().add(i);
                     let dr = *p as u32;
                     let dg = *p.add(1) as u32;
                     let db = *p.add(2) as u32;
-                    *p = ((r as u32 * ar + dr * inv) / 65535) as u8;
-                    *p.add(1) = ((g as u32 * ar + dg * inv) / 65535) as u8;
-                    *p.add(2) = ((b as u32 * ar + db * inv) / 65535) as u8;
+                    *p = ((sr as u32 * ar + dr * inv) / 65535) as u8;
+                    *p.add(1) = ((sg as u32 * ar + dg * inv) / 65535) as u8;
+                    *p.add(2) = ((sb as u32 * ar + db * inv) / 65535) as u8;
                 }
             }
         }
