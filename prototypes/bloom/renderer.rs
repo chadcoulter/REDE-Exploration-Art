@@ -75,8 +75,10 @@ fn blit_wordmark(t: f64) {
 
 // Animated motes drifting inside the wordmark area (behind the glyphs).
 fn draw_logo_interior(t: f64) {
-    let mw0 = 92.0; let mw1 = 708.0;
-    let mh0 = 291.0; let mh1 = 509.0;
+    let lx0 = (W as f64 - WM_W as f64) / 2.0;
+    let ly0 = (H as f64 - WM_H as f64) / 2.0;
+    let mw0 = lx0 + 6.0; let mw1 = lx0 + WM_W as f64 - 6.0;
+    let mh0 = ly0 + 6.0; let mh1 = ly0 + WM_H as f64 - 6.0;
     let bw = mw1 - mw0; let bh = mh1 - mh0;
     let npart = 110;
     let mut i = 0;
@@ -105,7 +107,7 @@ fn draw_logo_interior(t: f64) {
 // Neon-bordered rounded frame around the wordmark: pulsing glow + a bright comet
 // traveling around the perimeter.
 fn draw_logo_frame(t: f64) {
-    let fw = 672.0; let fh = 274.0; let fr = 24.0;
+    let fw = WM_W as f64 + 52.0; let fh = WM_H as f64 + 52.0; let fr = 24.0;
     let cx = W as f64 / 2.0; let cy = H as f64 / 2.0;
     let n = 240;
     let pulse = 0.72 + 0.28 * (t * 1.8).sin();

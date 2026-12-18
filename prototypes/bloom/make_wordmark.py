@@ -4,24 +4,29 @@ FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 TEXT = "RED\u03a3"  # RED + Greek sigma
 TARGET_W = 620
 
+NEON = (0, 215, 255)        # cyan neon outline (the letter stroke)
+NEON_HALO = (0, 140, 200)   # softer halo color behind the outline
+STROKE = 16                 # crisp neon outline width
+GLOW_STROKE = 28            # width used to build the halo
+
 font = ImageFont.truetype(FONT, 240)
 probe = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
-bb = probe.textbbox((0, 0), TEXT, font=font, stroke_width=12)
+bb = probe.textbbox((0, 0), TEXT, font=font, stroke_width=GLOW_STROKE)
 tw, th = bb[2] - bb[0], bb[3] - bb[1]
-pad = 70
-W, H = tw + pad * 2 + 60, th + pad * 2 + 60
-ox, oy = 60 - bb[0], 60 - bb[1]
+pad = 100
+W, H = tw + pad * 2, th + pad * 2
+ox, oy = 80 - bb[0], 80 - bb[1]
 
-# soft green glow behind
+# soft neon halo around the outline (blurred stroke, transparent fill)
 glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-ImageDraw.Draw(glow).text((ox, oy), TEXT, font=font, fill=(90, 255, 150, 255),
-                         stroke_width=12, stroke_fill=(90, 255, 150, 255))
-glow = glow.filter(ImageFilter.GaussianBlur(22))
+ImageDraw.Draw(glow).text((ox, oy), TEXT, font=font, fill=(0, 0, 0, 0),
+                         stroke_width=GLOW_STROKE, stroke_fill=NEON_HALO + (255,))
+glow = glow.filter(ImageFilter.GaussianBlur(24))
 
-# crisp wordmark: dark outline + bright neon fill
+# crisp wordmark: bright lime fill + neon cyan outline
 txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 ImageDraw.Draw(txt).text((ox, oy), TEXT, font=font, fill=(185, 255, 95, 255),
-                        stroke_width=12, stroke_fill=(6, 10, 6, 255))
+                        stroke_width=STROKE, stroke_fill=NEON + (255,))
 
 out = Image.alpha_composite(glow, txt)
 out = out.crop(out.getbbox())
