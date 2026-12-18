@@ -181,38 +181,67 @@ fn square(cx: f64, cy: f64, half: f64, r: u8, g: u8, b: u8, additive: bool) {
     }
 }
 
-fn hex_points(cx: f64, cy: f64, rad: f64, rot: f64, out: &mut [(f64, f64); 6]) {
-    for i in 0..6 {
-        let a = rot + i as f64 * std::f64::consts::PI / 3.0;
-        out[i] = (cx + rad * a.cos(), cy + rad * a.sin());
-    }
+// ---- 3D helpers: simple perspective projection + rotation ----
+const FOCAL: f64 = 900.0;
+
+#[inline]
+fn persp(z: f64) -> f64 {
+    FOCAL / (FOCAL + z) // z>0 farther -> smaller; z<0 closer -> bigger
 }
 
-fn poly_glow(pts: &[(f64, f64); 6], width: f64, r: u8, g: u8, b: u8, additive: bool) {
-    for i in 0..6 {
-        let (x0, y0) = pts[i];
-        let (x1, y1) = pts[(i + 1) % 6];
-        glow_line(x0, y0, x1, y1, width, r, g, b, additive);
-    }
+#[inline]
+fn project(x: f64, y: f64, z: f64, cx0: f64, cy0: f64) -> (f64, f64, f64) {
+    let s = persp(z);
+    (cx0 + x * s, cy0 + y * s, s)
 }
 
-// A figure-eight / infinity ribbon param curve
-fn ribbon_points(phase: f64, scale: f64, ox: f64, oy: f64, out: &mut Vec<(f64, f64)>) {
+#[inline]
+fn rot_y(x: f64, y: f64, z: f64, a: f64) -> (f64, f64, f64) {
+    let (c, s) = (a.cos(), a.sin());
+    (x * c + z * s, y, -x * s + z * c)
+}
+
+#[inline]
+fn rot_x(x: f64, y: f64, z: f64, a: f64) -> (f64, f64, f64) {
+    let (c, s) = (a.cos(), a.sin());
+    (x, y * c - z * s, y * s + z * c)
+}
+
+// rotate 3D points by spin (Y) then tilt (X), then project -> screen + depth scale
+fn proj_pts(
+    pts3d: &[(f64, f64, f64)],
+    spin: f64,
+    tilt: f64,
+    cx0: f64,
+    cy0: f64,
+    out: &mut Vec<(f64, f64, f64)>,
+) {
     out.clear();
-    let steps = 160;
-    for i in 0..=steps {
-        let a = i as f64 / steps as f64 * std::f64::consts::TAU + phase;
-        let px_ = (a.sin() * a.cos()) * scale * 1.4 + ox;
-        let py_ = (a.sin() * a.sin()) * scale * 0.9 + oy;
-        out.push((px_, py_));
+    for &(x, y, z) in pts3d {
+        let (x, y, z) = rot_y(x, y, z, spin);
+        let (x, y, z) = rot_x(x, y, z, tilt);
+        out.push(project(x, y, z, cx0, cy0));
     }
 }
 
-fn poly_line(pts: &[(f64, f64)], width: f64, r: u8, g: u8, b: u8, additive: bool) {
-    for w in pts.windows(2) {
-        glow_line(w[0].0, w[0].1, w[1].0, w[1].1, width, r, g, b, additive);
+// draw a projected polyline with per-segment thickness scaled by depth
+fn draw_proj(scr: &[(f64, f64, f64)], width: f64, r: u8, g: u8, b: u8, additive: bool) {
+    for w in scr.windows(2) {
+        let sc = (w[0].2 + w[1].2) * 0.5;
+        glow_line(w[0].0, w[0].1, w[1].0, w[1].1, (width * sc).max(0.6), r, g, b, additive);
     }
 }
+
+// a 3D ellipse/ring (closed: last point == first)
+fn ellipse_ring3d(rx: f64, ry: f64, z: f64, steps: usize, out: &mut Vec<(f64, f64, f64)>) {
+    out.clear();
+    for i in 0..=steps {
+        let a = i as f64 / steps as f64 * std::f64::consts::TAU;
+        out.push((rx * a.cos(), ry * a.sin(), z));
+    }
+}
+
+// ---- end 3D helpers ----
 
 #[no_mangle]
 pub extern "C" fn fb_ptr() -> *mut u8 {
@@ -244,93 +273,128 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64) -> i32 {
 
     // bloom intensity from time since click (fast attack-ish, exponential decay)
     let bloom = if age > 0.0 { (-age * 2.2).exp() } else { 0.0 };
-    let shock = if age > 0.0 && age < 1.1 { (1.0 - age / 1.1) } else { 0.0 };
+    let shock = if age > 0.0 && age < 1.1 { 1.0 - age / 1.1 } else { 0.0 };
 
-    let rot = t * 0.12 + bloom * 0.9;
-    let hex_rad = 210.0 * (1.0 + 0.28 * bloom) + shock * 120.0;
-
-    // faint grid
+    // faint grid (subtle parallax drift on bloom)
+    let goff = bloom * 18.0;
     let mut g = 0;
-    while g < 12 {
-        let p = g as f64 * 68.0;
-        glow_line(p, 0.0, p, H as f64, 1.0, 0, 26, 0, true);
-        glow_line(0.0, p, W as f64, p, 1.0, 0, 26, 0, true);
+    while g < 14 {
+        let p = g as f64 * 62.0 - goff;
+        glow_line(p, 0.0, p, H as f64, 1.0, 0, 24, 0, true);
+        glow_line(0.0, p, W as f64, p, 1.0, 0, 24, 0, true);
         g += 1;
     }
 
-    // ribbons (two flowing loops) — thicker, with a bright core; brighter/faster with bloom
+    // ---- 3D ribbons: tilted ellipse rings spinning around Y (foreshorten as they turn) ----
     let mut rp = Vec::new();
-    ribbon_points(t * 0.55, 230.0 * (1.0 + 0.15 * bloom), cx0, cy0, &mut rp);
-    poly_line(&rp, 4.0 + bloom * 2.5, 0, 200, 100, true);
-    poly_line(&rp, 1.6, 150, 255, 190, true);
+    ellipse_ring3d(240.0, 130.0, -140.0, 170, &mut rp);
+    let mut spr = Vec::new();
+    proj_pts(&rp, t * 0.50, 0.55, cx0, cy0, &mut spr);
+    draw_proj(&spr, 4.0 + bloom * 2.5, 0, 200, 100, true);
+    draw_proj(&spr, 1.6, 150, 255, 190, true);
     let mut rp2 = Vec::new();
-    ribbon_points(t * 0.42 + 1.7, 170.0 * (1.0 + 0.2 * bloom), cx0, cy0, &mut rp2);
-    poly_line(&rp2, 3.5 + bloom * 2.0, 220, 150, 40, true);
-    poly_line(&rp2, 1.4, 255, 215, 160, true);
+    ellipse_ring3d(180.0, 100.0, 150.0, 170, &mut rp2);
+    let mut spr2 = Vec::new();
+    proj_pts(&rp2, -t * 0.35 + 1.7, -0.50, cx0, cy0, &mut spr2);
+    draw_proj(&spr2, 3.5 + bloom * 2.0, 220, 150, 40, true);
+    draw_proj(&spr2, 1.4, 255, 215, 160, true);
 
-    // main hexagon wireframe
-    let mut hp = [(0.0, 0.0); 6];
-    hex_points(cx0, cy0, hex_rad, rot, &mut hp);
-    poly_glow(&hp, 2.5 + bloom * 2.5, 80, 255, 140, true);
-
-    // inner hex
-    let mut hp2 = [(0.0, 0.0); 6];
-    hex_points(cx0, cy0, hex_rad * 0.62, -rot * 1.3, &mut hp2);
-    poly_glow(&hp2, 1.5, 40, 200, 120, true);
-
-    // 6 tiles at octagon-ish radius, with simple glyph marks
-    let tile_rad = hex_rad * 1.18;
+    // ---- 3D hexagonal prism (wireframe), spinning + tilting; blooms taller/closer ----
+    let spin = t * 0.35 + bloom * 1.4;
+    let tilt = 0.42;
+    let hex_r = 205.0 * (1.0 + 0.22 * bloom) + shock * 90.0;
+    let h = 150.0 * (1.0 + 0.35 * bloom);
+    let mut top3: Vec<(f64, f64, f64)> = Vec::new();
+    let mut bot3: Vec<(f64, f64, f64)> = Vec::new();
     let mut i = 0;
     while i < 6 {
-        let a = std::f64::consts::PI / 2.0 + i as f64 * std::f64::consts::PI / 3.0;
-        let tx = cx0 + tile_rad * a.cos();
-        let ty = cy0 + tile_rad * a.sin();
-        let pulse = 0.75 + 0.25 * (t * 2.0 + i as f64).sin();
-        let s = 26.0 * (1.0 + 0.25 * bloom) * pulse;
-        // tile plate
-        square(tx, ty, s, 12, 20, 16, false);
-        // border glow
-        square(tx, ty, s + 3.0, 0, 160, 90, true);
-        // glyph mark: abstract per-tile mark (diamond / bar / triangle)
-        let mark: f64 = (i as f64) * 1.7;
-        if i % 3 == 0 {
-            diamond(tx, ty, s * 0.34, s * 0.34, 180, 255, 180, false);
-        } else if i % 3 == 1 {
-            // vertical bar
-            glow_line(tx, ty - s * 0.4, tx, ty + s * 0.4, 4.0, 200, 255, 160, false);
-        } else {
-            // triangle-ish: three short lines
-            glow_line(tx - s * 0.35, ty + s * 0.35, tx, ty - s * 0.35, 3.0, 220, 255, 140, false);
-            glow_line(tx, ty - s * 0.35, tx + s * 0.35, ty + s * 0.35, 3.0, 220, 255, 140, false);
-            glow_line(tx - s * 0.35, ty + s * 0.35, tx + s * 0.35, ty + s * 0.35, 3.0, 220, 255, 140, false);
-        }
-        let _ = mark;
+        let a = i as f64 / 6.0 * std::f64::consts::TAU;
+        let (x, y) = (hex_r * a.cos(), hex_r * a.sin());
+        top3.push((x, y, h / 2.0));
+        bot3.push((x, y, -h / 2.0));
         i += 1;
     }
+    let mut top: Vec<(f64, f64, f64)> = Vec::new();
+    let mut bot: Vec<(f64, f64, f64)> = Vec::new();
+    proj_pts(&top3, spin, tilt, cx0, cy0, &mut top);
+    proj_pts(&bot3, spin, tilt, cx0, cy0, &mut bot);
+    draw_proj(&top, 2.6 + bloom * 1.5, 80, 255, 140, true);
+    draw_proj(&bot, 1.8, 50, 200, 170, true);
+    let mut i2 = 0;
+    while i2 < 6 {
+        let sc = (top[i2].2 + bot[i2].2) * 0.5;
+        glow_line(top[i2].0, top[i2].1, bot[i2].0, bot[i2].1, (2.0 * sc).max(0.6), 70, 255, 170, true);
+        i2 += 1;
+    }
 
-    // 6 gems at inner vertices, pulsing
+    // ---- 6 tiles on a tilted 3D ring that spins around Y (come forward / go back) ----
+    let tile_spin = t * 0.30 + bloom * 1.6;
+    let tile_tilt = 0.55;
+    let tile_rad = 250.0 * (1.0 + 0.12 * bloom);
+    let mut i3 = 0;
+    while i3 < 6 {
+        let a = i3 as f64 / 6.0 * std::f64::consts::TAU;
+        let (lx, ly) = (tile_rad * a.cos(), tile_rad * a.sin());
+        let (x, y, z) = rot_y(lx, ly, 0.0, tile_spin);
+        let (x, y, z) = rot_x(x, y, z, tile_tilt);
+        let (sx, sy, sc) = project(x, y, z, cx0, cy0);
+        let pulse = 0.8 + 0.2 * (t * 2.0 + i3 as f64).sin();
+        let s = 26.0 * (1.0 + 0.30 * bloom) * pulse * (0.65 + 0.35 * sc);
+        let th = 5.0 * sc;
+        square(sx + th * 0.7, sy + th * 0.9, s, 5, 9, 9, false); // extrusion/thickness
+        square(sx, sy, s, 12, 22, 18, false); // front plate
+        square(sx, sy, s + 3.0 * sc, 0, 165, 95, true); // border glow
+        if i3 % 3 == 0 {
+            diamond(sx, sy, s * 0.34, s * 0.34, 180, 255, 180, false);
+        } else if i3 % 3 == 1 {
+            glow_line(sx, sy - s * 0.4, sx, sy + s * 0.4, 4.0, 200, 255, 160, false);
+        } else {
+            glow_line(sx - s * 0.35, sy + s * 0.35, sx, sy - s * 0.35, 3.0, 220, 255, 140, false);
+            glow_line(sx, sy - s * 0.35, sx + s * 0.35, sy + s * 0.35, 3.0, 220, 255, 140, false);
+            glow_line(sx - s * 0.35, sy + s * 0.35, sx + s * 0.35, sy + s * 0.35, 3.0, 220, 255, 140, false);
+        }
+        i3 += 1;
+    }
+
+    // ---- 6 gems on a smaller tilted 3D orbit, sparkling, depth-scaled ----
+    let gem_spin = -t * 0.42 + bloom * 1.2;
+    let gem_tilt = -0.35;
+    let gem_rad = 175.0 * (1.0 + 0.18 * bloom);
     let mut j = 0;
     while j < 6 {
-        let a = std::f64::consts::PI / 2.0 + j as f64 * std::f64::consts::PI / 3.0 + 0.3;
-        let gx = cx0 + hex_rad * 0.8 * a.cos();
-        let gy = cy0 + hex_rad * 0.8 * a.sin();
-        let gr = 15.0 + bloom * 11.0 + (t * 3.0 + j as f64).sin() * 2.0;
-        disc(gx, gy, gr * 2.8, 0, 150, 60, true);
-        diamond(gx, gy, gr, gr, 210, 255, 225, false);
+        let a = j as f64 / 6.0 * std::f64::consts::TAU + 0.3;
+        let (lx, ly) = (gem_rad * a.cos(), gem_rad * a.sin());
+        let (x, y, z) = rot_y(lx, ly, 0.0, gem_spin);
+        let (x, y, z) = rot_x(x, y, z, gem_tilt);
+        let (sx, sy, sc) = project(x, y, z, cx0, cy0);
+        let gr = (14.0 + bloom * 12.0) * (0.6 + 0.4 * sc) + (t * 3.0 + j as f64).sin() * 1.5;
+        disc(sx, sy, gr * 2.8 * sc, 0, 150, 60, true);
+        diamond(sx, sy, gr * sc, gr * sc, 200, 255, 225, false);
+        disc(sx - gr * 0.35 * sc, sy - gr * 0.4 * sc, gr * 0.35 * sc, 255, 255, 240, true); // specular
         j += 1;
     }
 
-    // shockwave ring from click point
+    // shockwave ring from click point — squashed (reads as a 3D ripple) + trailing ring
     if shock > 0.0 {
-        let sr = 40.0 + age * 420.0;
         let steps = 96;
+        let squash = 0.62;
+        let sr = 40.0 + age * 460.0;
         let mut s = 0;
         while s <= steps {
             let a = s as f64 / steps as f64 * std::f64::consts::TAU;
             let rx = cx + sr * a.cos();
-            let ry = cy + sr * a.sin();
-            disc(rx, ry, 3.0, (60 + shock as i32 * 120) as u8, (200 + shock as i32 * 55) as u8, 120, true);
+            let ry = cy + sr * squash * a.sin();
+            disc(rx, ry, 3.0 + (1.0 - shock) * 2.0, (60 + shock as i32 * 120) as u8, (200 + shock as i32 * 55) as u8, 120, true);
             s += 1;
+        }
+        let sr2 = sr * 1.14;
+        let mut s2 = 0;
+        while s2 <= steps {
+            let a = s2 as f64 / steps as f64 * std::f64::consts::TAU;
+            let rx = cx + sr2 * a.cos();
+            let ry = cy + sr2 * squash * a.sin();
+            disc(rx, ry, 2.0, (40 + shock as i32 * 90) as u8, (150 + shock as i32 * 70) as u8, 110, true);
+            s2 += 1;
         }
     }
 
