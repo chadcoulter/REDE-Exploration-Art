@@ -44,10 +44,10 @@ wordmark stays fixed and centered in front of everything.
 - The REDΣ wordmark is a pre-rendered RGBA bitmap blitted alpha-over, centered, at
   the end of every `render()` — so it is stationary and present in every frame,
   including the native preview frames that become the GIF/stills.
-- The wordmark sits inside a pulsing neon rounded-rect frame (with a bright comet
-  traveling the perimeter); a traveling shine sweep brightens the glyph fill, and
-  motes drift inside the logo area behind the glyphs — so the logo animates
-  (border pulse, shine sweep, drifting motes) while staying centered and legible.
+- The wordmark has a green neon outline with a soft halo; a traveling shine sweep
+  brightens the fill and outline, and motes drift inside the logo area behind the
+  glyphs — so the logo animates (shine sweep, drifting motes) while staying
+  centered and legible.
 - Bloom = `exp(-age * 2.2)`; a shockwave ring expands from the click point for ~1.1s.
 
 ## Rebuild

@@ -4,8 +4,8 @@ FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 TEXT = "RED\u03a3"  # RED + Greek sigma
 TARGET_W = 620
 
-NEON = (0, 215, 255)        # cyan neon outline (the letter stroke)
-NEON_HALO = (0, 140, 200)   # softer halo color behind the outline
+NEON = (0, 255, 120)        # green neon outline (the letter stroke)
+NEON_HALO = (0, 150, 70)    # softer halo color behind the outline
 STROKE = 16                 # crisp neon outline width
 GLOW_STROKE = 28            # width used to build the halo
 
@@ -23,7 +23,7 @@ ImageDraw.Draw(glow).text((ox, oy), TEXT, font=font, fill=(0, 0, 0, 0),
                          stroke_width=GLOW_STROKE, stroke_fill=NEON_HALO + (255,))
 glow = glow.filter(ImageFilter.GaussianBlur(24))
 
-# crisp wordmark: bright lime fill + neon cyan outline
+# crisp wordmark: bright lime fill + neon green outline
 txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 ImageDraw.Draw(txt).text((ox, oy), TEXT, font=font, fill=(185, 255, 95, 255),
                         stroke_width=STROKE, stroke_fill=NEON + (255,))
