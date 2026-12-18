@@ -1,2 +1,2 @@
 pub static WM_W: usize = 620;
-pub static WM_H: usize = 240;
+pub static WM_H: usize = 223;

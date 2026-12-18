@@ -1,6 +1,8 @@
+import os
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+BASE = os.path.dirname(os.path.abspath(__file__))
+FONT = os.path.join(BASE, "fonts", "Syne.ttf")  # swap to "Rajdhani-Bold.ttf" for the alternate
 TEXT = "RED\u03a3"  # RED + Greek sigma
 TARGET_W = 620
 
@@ -10,6 +12,10 @@ STROKE = 16                 # crisp neon outline width
 GLOW_STROKE = 28            # width used to build the halo
 
 font = ImageFont.truetype(FONT, 240)
+try:
+    font.set_variation_by_name("Bold")  # variable font: use the bold weight
+except Exception:
+    pass
 probe = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
 bb = probe.textbbox((0, 0), TEXT, font=font, stroke_width=GLOW_STROKE)
 tw, th = bb[2] - bb[0], bb[3] - bb[1]

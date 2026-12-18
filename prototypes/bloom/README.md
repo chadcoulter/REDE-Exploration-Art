@@ -75,9 +75,9 @@ code inspection (JS passes `node --check`) rather than a captured browser sessio
 
 ## Known simplifications
 
-- The wordmark is a rendered DejaVu Serif "REDΣ" (clean, legible), not the exact
-  lettering from the original sigil PNG. Swap in the original asset if pixel-perfect
-  fidelity is needed.
+- The wordmark is a rendered "REDΣ" in the bundled **Syne** typeface (see fonts/);
+  swap FONT in make_wordmark.py to "Rajdhani-Bold.ttf" for a more condensed,
+  classic-HUD alternate. It is not the exact lettering from the original sigil PNG.
 - Tile "glyphs" are abstract marks (dot / vertical bar / triangle), not the real
   Greek letters from the sigil (Σ Δ Γ Q Λ μ). Swap in real glyphs before using it
   as the final logo.
