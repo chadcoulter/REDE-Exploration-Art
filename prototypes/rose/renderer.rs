@@ -263,6 +263,16 @@ fn glow_line2(x0: f64, y0: f64, x1: f64, y1: f64, width: f64, r: u8, g: u8, b: u
 }
 
 #[no_mangle]
+pub extern "C" fn fb_ptr() -> *mut u8 {
+    base()
+}
+
+#[no_mangle]
+pub extern "C" fn fb_len() -> u32 {
+    N as u32
+}
+
+#[no_mangle]
 pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64, hue: f64) -> i32 {
     clear(5, 5, 9);
     // click pulse: briefly push the bloom open, then settle back
