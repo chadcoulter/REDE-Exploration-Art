@@ -40,6 +40,12 @@ click seeds a bloom that expands and eases back; the REDΣ wordmark stays a stat
 overlay. Open `prototypes/bloom/bloom.html` (double-click) or read
 `prototypes/bloom/README.md`.
 
+`prototypes/rose/` — a second WASM prototype: an animated procedural rose that
+opens and closes its bloom on a loop (and pulses on click) and is recolorable —
+move the pointer to change the hue, click to bloom. Open
+`prototypes/rose/rose.html` (double-click; self-contained) or read
+`prototypes/rose/README.md`.
+
 ## Source
 
 The SVL spec and the compiler fixes (primitive types, struct field typing, `sqrt`/
