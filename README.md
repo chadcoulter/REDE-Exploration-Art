@@ -1,0 +1,40 @@
+# REDE-Exploration-Art
+
+Generative animation work built on the Q-Minsky lattice physics engine and the SVL
+language, compiled to WebAssembly. The centerpiece is the REDΣ sigil rendered as a
+looping animation driven by lattice field evolution.
+
+## Contents
+
+```
+animations/
+  red_sigma_animated.gif   60-frame, 800x800, 12fps, looping
+  game_physics_executable.wasm / .wat   compiled SVL game physics (WASM)
+src/
+  build_gif.py             regenerates the GIF from the WASM engine
+```
+
+## What it is
+
+The animation composites a neon heatmap of the Q-Minsky 37x73 lattice field (evolving
+via STEP gradient descent + CINC power-law, alpha=1, ~17.5 kHz observables) with the
+Glowing Neon REDΣ Tech Sigil PNG. Field sources orbit and pulse over 60 frames.
+
+## Regenerating
+
+Requires: Python 3.14+, `pillow`, `numpy`, `wasmtime`, and the WASM module in
+`animations/`. From `src/`:
+
+```bash
+python3 build_gif.py
+```
+
+`build_gif.py` expects `game_physics_executable.wat` (or `.wasm`) and the sigil PNG at
+the paths it hardcodes — adjust `WAT_PATH` / `SIGIL_PATH` if you move assets.
+
+## Source
+
+The SVL spec and the compiler fixes (primitive types, struct field typing, `sqrt`/
+`min`/`max` builtins, f64 load/store, ternary result types, void extern calls) live in
+the `svl` / `qmachine_game_physics_package` work. This repo holds the animation output
+and the build pipeline.
