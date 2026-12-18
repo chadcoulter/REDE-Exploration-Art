@@ -23,9 +23,9 @@ ImageDraw.Draw(glow).text((ox, oy), TEXT, font=font, fill=(0, 0, 0, 0),
                          stroke_width=GLOW_STROKE, stroke_fill=NEON_HALO + (255,))
 glow = glow.filter(ImageFilter.GaussianBlur(24))
 
-# crisp wordmark: bright lime fill + neon green outline
+# crisp wordmark: dark green fill + neon green outline
 txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-ImageDraw.Draw(txt).text((ox, oy), TEXT, font=font, fill=(185, 255, 95, 255),
+ImageDraw.Draw(txt).text((ox, oy), TEXT, font=font, fill=(18, 66, 40, 255),
                         stroke_width=STROKE, stroke_fill=NEON + (255,))
 
 out = Image.alpha_composite(glow, txt)

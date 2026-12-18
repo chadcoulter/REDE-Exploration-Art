@@ -428,6 +428,100 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64) -> i32 {
         j += 1;
     }
 
+    // ---- background interest: tumbling dust, orbiting satellites, a rotating torus ----
+    // dim starfield of 3D points, slowly tumbling (depth + twinkle)
+    let dust_spin = t * 0.06;
+    let mut p = 0;
+    while p < 150 {
+        let f = p as f64;
+        let rx = (f * 0.61803398875).fract() * 2.0 - 1.0;
+        let ry = (f * 0.41421356237).fract() * 2.0 - 1.0;
+        let rz = (f * 0.7318807277).fract() * 2.0 - 1.0;
+        let rad = 250.0 + (f * 0.2718).fract() * 210.0;
+        let (x, y, z) = rot_y(rx * rad, ry * rad * 0.75, rz * rad * 0.5, dust_spin);
+        let (x, y, z) = rot_x(x, y, z, dust_spin * 0.8);
+        let (sx, sy, sc) = project(x, y, z, cx0, cy0);
+        let b = 16.0 + (f * 0.31).fract() * 58.0;
+        let rr = (0.6 + (f * 0.07).fract() * 1.4) * (0.7 + 0.6 * sc);
+        disc(sx, sy, rr, b as u8, (b * 1.3) as u8, (b * 1.6) as u8, true);
+        p += 1;
+    }
+
+    // two rings of orbiting satellite cubes (a slow constellation), different tilt/speed
+    let sat_rings: [(f64, f64, f64, f64); 2] = [(272.0, 0.62, 0.30, 1.0), (322.0, -0.50, -0.40, 0.7)];
+    let mut ri = 0;
+    while ri < 2 {
+        let rad = sat_rings[ri].0;
+        let tilt = sat_rings[ri].1;
+        let spd = sat_rings[ri].2;
+        let bright = sat_rings[ri].3;
+        let spin = t * spd + ri as f64 * 2.0;
+        let nsat = 8;
+        let mut s = 0;
+        while s < nsat {
+            let a = s as f64 / nsat as f64 * std::f64::consts::TAU;
+            let (lx, ly) = (rad * a.cos(), rad * a.sin());
+            let (x, y, z) = rot_y(lx, ly, 0.0, spin);
+            let (x, y, z) = rot_x(x, y, z, tilt);
+            let (sx, sy, sc) = project(x, y, z, cx0, cy0);
+            let sz = (3.5 + bright * 2.5) * (0.7 + 0.6 * sc);
+            square(sx, sy, sz * 1.9, (30.0 * bright) as u8, (130.0 * bright) as u8, (110.0 * bright) as u8, true);
+            square(sx, sy, sz, (150.0 * bright) as u8, (235.0 * bright) as u8, (190.0 * bright) as u8, true);
+            s += 1;
+        }
+        ri += 1;
+    }
+
+    // rotating torus (donut) wireframe — a signature background shape
+    {
+        let maj_r = 230.0;
+        let r = 42.0;
+        let spin = t * 0.18;
+        let tilt = 0.7;
+        let nu = 32;
+        let nv = 6;
+        let mut pts: Vec<(f64, f64, f64)> = Vec::new();
+        let mut v = 0;
+        while v < nv {
+            let vv = v as f64 / nv as f64 * std::f64::consts::TAU;
+            let mut u2 = 0;
+            while u2 < nu {
+                let uu = u2 as f64 / nu as f64 * std::f64::consts::TAU;
+                let px = (maj_r + r * vv.cos()) * uu.cos();
+                let py = (maj_r + r * vv.cos()) * uu.sin();
+                let pz = r * vv.sin();
+                pts.push((px, py, pz));
+                u2 += 1;
+            }
+            v += 1;
+        }
+        let mut sp: Vec<(f64, f64, f64)> = Vec::new();
+        proj_pts(&pts, spin, tilt, cx0, cy0, &mut sp);
+        let mut v2 = 0;
+        while v2 < nv {
+            let base = v2 * nu;
+            let mut u3 = 0;
+            while u3 < nu {
+                let a = sp[base + u3];
+                let b = sp[base + (u3 + 1) % nu];
+                glow_line(a.0, a.1, b.0, b.1, 1.5, 110, 210, 255, true);
+                u3 += 1;
+            }
+            v2 += 1;
+        }
+        let mut u4 = 0;
+        while u4 < nu {
+            let mut v3 = 0;
+            while v3 < nv {
+                let a = sp[v3 * nu + u4];
+                let b = sp[(v3 + 1) % nv * nu + u4];
+                glow_line(a.0, a.1, b.0, b.1, 1.1, 110, 210, 255, true);
+                v3 += 1;
+            }
+            u4 += 1;
+        }
+    }
+
     // shockwave ring from click point — squashed (reads as a 3D ripple) + trailing ring
     if shock > 0.0 {
         let steps = 96;
