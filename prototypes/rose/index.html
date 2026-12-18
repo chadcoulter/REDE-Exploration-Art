@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>REDΣ — Rose (prototype)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: #000;
+    font-family: 'Spline Sans', Inter, system-ui, sans-serif;
+  }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  #stage {
+    position: relative;
+    width: min(92vmin, 760px);
+    aspect-ratio: 1 / 1;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 0 60px #12061a, 0 0 120px #0a0410;
+    background: #000;
+  }
+  #stage canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+  #hint {
+    position: absolute; left: 12px; bottom: 10px;
+    color: #c79ad0; font-size: 12px; letter-spacing: 0.12em;
+    text-transform: uppercase; pointer-events: none; opacity: 0.75;
+  }
+  #err {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    color: #ff9ad0; text-align: center; padding: 24px; font-size: 14px;
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="c" width="800" height="800"></canvas>
+    <div id="hint">move to change color · click to bloom</div>
+    <div id="err"></div>
+  </div>
+
+  <script>
+  "use strict";
+  const W = 800, H = 800;
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const imgData = ctx.createImageData(W, H);
+  const errEl = document.getElementById('err');
+
+  let memory = null, fbPtr = 0, fbLen = 0, render = null;
+  let ready = false;
+
+  let hue = 0.85;          // rose color (0..1)
+  let lastHueChange = -1e9;
+  let lastClick = -1e9;
+
+  function showErr(msg) {
+    errEl.textContent = msg;
+    errEl.style.display = 'flex';
+  }
+
+  async function getWasmBytes() {
+    if (window.ROSE_WASM_B64) {
+      const bin = atob(window.ROSE_WASM_B64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    }
+    const r = await fetch('rose.wasm');
+    if (!r.ok) throw new Error('rose.wasm not found (serve over http, or use rose.html)');
+    return new Uint8Array(await r.arrayBuffer());
+  }
+
+  async function init() {
+    try {
+      const bytes = await getWasmBytes();
+      const res = await WebAssembly.instantiate(bytes, {});
+      const instance = res.instance || res;
+      const ex = instance.exports;
+      memory = ex.memory;
+      fbPtr = ex.fb_ptr();
+      fbLen = ex.fb_len();
+      render = ex.render;
+      if (fbLen !== W * H * 4) throw new Error('unexpected fb_len ' + fbLen);
+      ready = true;
+    } catch (e) {
+      showErr('Failed to load WASM: ' + e.message);
+      console.error(e);
+    }
+  }
+
+  function frame(nowMs) {
+    if (!ready) return;
+    const t = nowMs / 1000;
+    const age = (nowMs - lastClick) / 1000;
+    // idle: slowly drift the color; active: follow the pointer's x
+    if (nowMs - lastHueChange > 4000) {
+      hue = (t * 0.04) % 1.0;
+    }
+    render(t, W / 2, H / 2, age, hue);
+    const fb = new Uint8Array(memory.buffer, fbPtr, fbLen);
+    imgData.data.set(fb);
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  let last = 0;
+  function loop(nowMs) {
+    if (!last) last = nowMs;
+    frame(nowMs);
+    requestAnimationFrame(loop);
+  }
+
+  function setHueFromPointer(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (W / r.width);
+    hue = Math.max(0, Math.min(1, x / W));
+    lastHueChange = performance.now();
+  }
+
+  canvas.addEventListener('pointermove', setHueFromPointer);
+  canvas.addEventListener('pointerdown', (e) => {
+    setHueFromPointer(e);
+    lastClick = performance.now();
+  });
+
+  init().then(() => {
+    if (ready) requestAnimationFrame(loop);
+  });
+  </script>
+</body>
+</html>
