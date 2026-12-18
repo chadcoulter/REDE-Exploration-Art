@@ -307,6 +307,39 @@ pub extern "C" fn fb_len() -> u32 {
     N as u32
 }
 
+// a small floating cube: solid faces, bright pixel-crisp edges, tight neon glow
+fn draw_sat(sx: f64, sy: f64, sz: f64, bright: f64) {
+    // tight glow so it still reads neon, but small enough to keep edges crisp
+    square(sx, sy, sz * 1.4, (14.0 * bright) as u8, (60.0 * bright) as u8, (52.0 * bright) as u8, true);
+    // top face (lighter, offset up-left) -> 3D cube cue
+    let tx = sx - sz * 0.22;
+    let ty = sy - sz * 0.55;
+    let th = sz * 0.72;
+    square(tx, ty, th, (120.0 * bright) as u8, (210.0 * bright) as u8, (180.0 * bright) as u8, false);
+    // front face (solid, hard pixel edge)
+    square(sx, sy, sz, (70.0 * bright) as u8, (165.0 * bright) as u8, (145.0 * bright) as u8, false);
+    // crisp bright edges: front-face perimeter
+    let er = (210.0 * bright) as u8;
+    let eb = (235.0 * bright) as u8;
+    glow_line(sx - sz, sy - sz, sx + sz, sy - sz, 1.1, er, 255, eb, true);
+    glow_line(sx + sz, sy - sz, sx + sz, sy + sz, 1.1, er, 255, eb, true);
+    glow_line(sx + sz, sy + sz, sx - sz, sy + sz, 1.1, er, 255, eb, true);
+    glow_line(sx - sz, sy + sz, sx - sz, sy - sz, 1.1, er, 255, eb, true);
+    // top-face perimeter (bright, thin)
+    let tr = (200.0 * bright) as u8;
+    let tb = (240.0 * bright) as u8;
+    glow_line(tx - th, ty - th, tx + th, ty - th, 0.9, tr, 255, tb, true);
+    glow_line(tx + th, ty - th, tx + th, ty + th, 0.9, tr, 255, tb, true);
+    glow_line(tx + th, ty + th, tx - th, ty + th, 0.9, tr, 255, tb, true);
+    glow_line(tx - th, ty + th, tx - th, ty - th, 0.9, tr, 255, tb, true);
+    // connecting edges (top-face corners -> front-face top corners)
+    let cr = (140.0 * bright) as u8;
+    let cg = (210.0 * bright) as u8;
+    let cb = (190.0 * bright) as u8;
+    glow_line(tx - th, ty + th, sx - sz, sy - sz, 0.8, cr, cg, cb, true);
+    glow_line(tx + th, ty + th, sx + sz, sy - sz, 0.8, cr, cg, cb, true);
+}
+
 #[no_mangle]
 pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64) -> i32 {
     unsafe {
@@ -464,9 +497,8 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64) -> i32 {
             let (x, y, z) = rot_y(lx, ly, 0.0, spin);
             let (x, y, z) = rot_x(x, y, z, tilt);
             let (sx, sy, sc) = project(x, y, z, cx0, cy0);
-            let sz = (3.5 + bright * 2.5) * (0.7 + 0.6 * sc);
-            square(sx, sy, sz * 1.9, (30.0 * bright) as u8, (130.0 * bright) as u8, (110.0 * bright) as u8, true);
-            square(sx, sy, sz, (150.0 * bright) as u8, (235.0 * bright) as u8, (190.0 * bright) as u8, true);
+            let sz = (4.2 + bright * 2.8) * (0.7 + 0.6 * sc);
+            draw_sat(sx, sy, sz, bright);
             s += 1;
         }
         ri += 1;
