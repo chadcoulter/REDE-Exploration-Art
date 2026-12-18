@@ -343,6 +343,47 @@ fn blit_text(t: f64, cx: f64, cy: f64) {
     }
 }
 
+include!("text2_meta.rs");
+static TXT2: &[u8] = include_bytes!("text2.rgba");
+
+// Static "To Debra:" caption: always fully visible, no animation, drawn above
+// the "I LOVE YOU" writing (which sits at cy+60).
+fn blit_caption(cx: f64, cy: f64) {
+    let ox = cx - TW2 as f64 / 2.0;
+    let ily_center = cy + 60.0;
+    let gap = 70.0;
+    let oy = ily_center - TH as f64 / 2.0 - gap - TH2 as f64 / 2.0;
+    for y in 0..TH2 {
+        for x in 0..TW2 {
+            let i = (y * TW2 + x) * 4;
+            let a = TXT2[i + 3] as f64 / 255.0;
+            if a <= 0.0 {
+                continue;
+            }
+            let xi = (ox + x as f64).round() as isize;
+            let yi = (oy + y as f64).round() as isize;
+            if xi < 0 || yi < 0 || xi >= W as isize || yi >= H as isize {
+                continue;
+            }
+            let di = (yi as usize * W + xi as usize) * 4;
+            let r = TXT2[i] as u32;
+            let g = TXT2[i + 1] as u32;
+            let b = TXT2[i + 2] as u32;
+            let ar = (a * 65535.0) as u32;
+            let inv = 65535 - ar;
+            unsafe {
+                let p = base().add(di);
+                let dr = *p as u32;
+                let dg = *p.add(1) as u32;
+                let db = *p.add(2) as u32;
+                *p = ((r * ar + dr * inv) / 65535) as u8;
+                *p.add(1) = ((g * ar + dg * inv) / 65535) as u8;
+                *p.add(2) = ((b * ar + db * inv) / 65535) as u8;
+            }
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn fb_ptr() -> *mut u8 {
     base()
@@ -366,5 +407,6 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64, hue: f64) -> i32 {
     let bloom = ((0.5 - 0.5 * (t * 0.72).cos()) + pulse).clamp(0.0, 1.0);
     draw_rose(cx, cy, t, hue, bloom);
     blit_text(t, cx, cy);
+    blit_caption(cx, cy);
     0
 }
