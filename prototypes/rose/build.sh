@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 PY="${PY:-python3}"
 
-echo "[1/4] building WASM renderer..."
+echo "[1/4] generating text sprite + building WASM renderer..."
+"$PY" make_text.py
 rustc --target wasm32-unknown-unknown -O --crate-type cdylib renderer.rs -o rose.wasm
 
 echo "[2/4] building native harness and rendering preview frames..."
@@ -18,9 +19,9 @@ from PIL import Image
 import glob, os
 files = sorted(glob.glob('frames/f_*.ppm'))
 imgs = [Image.open(f).convert('RGB') for f in files]
-imgs[0].save('rose_closed.png')
-imgs[len(imgs)//2].save('rose_open.png')
-imgs[0].save('rose_preview.gif', save_all=True, append_images=imgs[1:], duration=110, loop=0)
+imgs[34].save('rose_written.png')   # "I LOVE YOU" fully written (t ~3.7s)
+imgs[51].save('rose_fading.png')    # mid-fade (t ~5.6s)
+imgs[0].save('rose_preview.gif', save_all=True, append_images=imgs[::2], duration=220, loop=0, optimize=True)
 print('  frames:', len(imgs), 'gif bytes:', os.path.getsize('rose_preview.gif'))
 PY
 rm -rf frames

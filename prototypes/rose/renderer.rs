@@ -276,6 +276,73 @@ fn glow_line2(x0: f64, y0: f64, x1: f64, y1: f64, width: f64, r: u8, g: u8, b: u
     }
 }
 
+include!("text_meta.rs");
+static TXT: &[u8] = include_bytes!("text.rgba");
+
+// Blit the script "I LOVE YOU" light-pen sprite: reveal left-to-right by a
+// writing progress, hold, then fade out; loops. A glowing pen tip marks the
+// frontier while writing. Drawn over the rose.
+fn blit_text(t: f64, cx: f64, cy: f64) {
+    let write_d = 3.2;
+    let hold_d = 1.1;
+    let fade_d = 1.9;
+    let cycle = write_d + hold_d + fade_d;
+    let phase = t % cycle;
+    let (progress, fade, pen_on) = if phase < write_d {
+        (phase / write_d, 1.0, true)
+    } else if phase < write_d + hold_d {
+        (1.0, 1.0, false)
+    } else {
+        let fp = (phase - (write_d + hold_d)) / fade_d;
+        (1.0, (1.0 - fp).max(0.0), false)
+    };
+    let frontier = progress * TW as f64;
+    let ox = cx - TW as f64 / 2.0;
+    let oy = (cy + 60.0) - TH as f64 / 2.0;
+    for y in 0..TH {
+        for x in 0..TW {
+            let i = (y * TW + x) * 4;
+            let a = TXT[i + 3] as f64 / 255.0;
+            if a <= 0.0 || (x as f64) >= frontier {
+                continue;
+            }
+            let alpha = (a * fade).clamp(0.0, 1.0);
+            if alpha <= 0.0 {
+                continue;
+            }
+            let xi = (ox + x as f64).round() as isize;
+            let yi = (oy + y as f64).round() as isize;
+            if xi < 0 || yi < 0 || xi >= W as isize || yi >= H as isize {
+                continue;
+            }
+            let di = (yi as usize * W + xi as usize) * 4;
+            let r = TXT[i] as u32;
+            let g = TXT[i + 1] as u32;
+            let b = TXT[i + 2] as u32;
+            let ar = (alpha * 65535.0) as u32;
+            let inv = 65535 - ar;
+            unsafe {
+                let p = base().add(di);
+                let dr = *p as u32;
+                let dg = *p.add(1) as u32;
+                let db = *p.add(2) as u32;
+                *p = ((r * ar + dr * inv) / 65535) as u8;
+                *p.add(1) = ((g * ar + dg * inv) / 65535) as u8;
+                *p.add(2) = ((b * ar + db * inv) / 65535) as u8;
+            }
+        }
+    }
+    // glowing pen tip at the frontier while writing
+    if pen_on && progress > 0.002 && progress < 0.998 {
+        let px = ox + frontier;
+        let py = oy + TH as f64 / 2.0;
+        let pulse = 0.85 + 0.15 * (t * 9.0).sin();
+        glow(px, py, 24.0, 255.0 * pulse, 255.0 * pulse, 240.0 * pulse);
+        disc(px, py, 6.0, 255, 255, 248, false);
+        disc(px, py, 2.5, 255, 255, 255, false);
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn fb_ptr() -> *mut u8 {
     base()
@@ -298,5 +365,6 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, age: f64, hue: f64) -> i32 {
     // slow open/close loop (period ~9s) plus the click pulse
     let bloom = ((0.5 - 0.5 * (t * 0.72).cos()) + pulse).clamp(0.0, 1.0);
     draw_rose(cx, cy, t, hue, bloom);
+    blit_text(t, cx, cy);
     0
 }
