@@ -96,6 +96,31 @@ fn stroke(x0: f64, y0: f64, x1: f64, y1: f64, width: f64, r: u8, g: u8, b: u8, a
     }
 }
 
+// filled rotated rectangle centered (cx,cy), axes (tx,ty) tangent and (nx,ny) normal
+fn fill_rect(cx: f64, cy: f64, tx: f64, ty: f64, nx: f64, ny: f64, hl: f64, hw: f64, r: u8, g: u8, b: u8) {
+    let c = [
+        (cx - hl * tx - hw * nx, cy - hl * ty - hw * ny),
+        (cx + hl * tx - hw * nx, cy + hl * ty - hw * ny),
+        (cx - hl * tx + hw * nx, cy - hl * ty + hw * ny),
+        (cx + hl * tx + hw * nx, cy + hl * ty + hw * ny),
+    ];
+    let x0 = c.iter().map(|p| p.0).fold(f64::INFINITY, f64::min).floor() as isize;
+    let x1 = c.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max).ceil() as isize;
+    let y0 = c.iter().map(|p| p.1).fold(f64::INFINITY, f64::min).floor() as isize;
+    let y1 = c.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max).ceil() as isize;
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let dx = x as f64 + 0.5 - cx;
+            let dy = y as f64 + 0.5 - cy;
+            let lt = dx * tx + dy * ty;
+            let ln = dx * nx + dy * ny;
+            if lt.abs() <= hl && ln.abs() <= hw {
+                px(x, y, r, g, b);
+            }
+        }
+    }
+}
+
 // ---- oval track geometry ----
 const CX: f64 = 400.0;
 const CY: f64 = 400.0;
@@ -148,26 +173,17 @@ fn draw_track() {
         disc(x, y, bed_hw, bed_r, bed_g, bed_b, false);
     }
 
-    // wooden ties across the bed
-    let ties = 96;
-    let tr: u8 = 160;
-    let tg: u8 = 114;
-    let tb: u8 = 74;
+    // wooden ties across the bed (distinct rectangles with gaps so the bed shows)
+    let ties = 84;
+    let tr: u8 = 172;
+    let tg: u8 = 124;
+    let tb: u8 = 80;
     for i in 0..ties {
         let u = i as f64 / ties as f64;
         let (x, y) = ell_pt(u);
         let (tx, ty) = ell_tan(u);
         let (nx, ny) = ell_normal(u);
-        // tie spans along the tangent, across the bed (via normal offsets)
-        let half_len = 13.0;
-        let half_w = bed_hw - 6.0;
-        // four corners, filled as a thin thick line along tangent with width 2*half_w
-        let x0 = x - tx * half_len;
-        let y0 = y - ty * half_len;
-        let x1 = x + tx * half_len;
-        let y1 = y + ty * half_len;
-        let _ = (nx, ny);
-        stroke(x0, y0, x1, y1, 2.0 * half_w, tr, tg, tb, false);
+        fill_rect(x, y, tx, ty, nx, ny, 8.0, 19.0, tr, tg, tb);
     }
 
     // two rails, offset along the normal
