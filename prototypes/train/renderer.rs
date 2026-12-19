@@ -121,6 +121,55 @@ fn fill_rect(cx: f64, cy: f64, tx: f64, ty: f64, nx: f64, ny: f64, hl: f64, hw: 
     }
 }
 
+// filled triangle (x0,y0),(x1,y1),(x2,y2)
+fn fill_tri(x0: f64, y0: f64, x1: f64, y1: f64, x2: f64, y2: f64, r: u8, g: u8, b: u8) {
+    let minx = x0.min(x1).min(x2).floor() as isize;
+    let maxx = x0.max(x1).max(x2).ceil() as isize;
+    let miny = y0.min(y1).min(y2).floor() as isize;
+    let maxy = y0.max(y1).max(y2).ceil() as isize;
+    let d = (y1 - y0) * (x2 - x0) - (x1 - x0) * (y2 - y0);
+    if d.abs() < 1e-9 {
+        return;
+    }
+    for y in miny..=maxy {
+        for x in minx..=maxx {
+            let pfx = x as f64 + 0.5;
+            let pfy = y as f64 + 0.5;
+            let w0 = ((y1 - pfy) * (x2 - pfx) - (y2 - pfy) * (x1 - pfx)) / d;
+            let w1 = ((y2 - pfy) * (x0 - pfx) - (y0 - pfy) * (x2 - pfx)) / d;
+            let w2 = ((y0 - pfy) * (x1 - pfx) - (y1 - pfy) * (x0 - pfx)) / d;
+            if w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0 {
+                px(x, y, r, g, b);
+            }
+        }
+    }
+}
+
+// soft additive radial glow
+fn glow(cx: f64, cy: f64, rad: f64, r: u8, g: u8, b: u8, strength: f64) {
+    let x0 = (cx - rad).floor() as isize;
+    let x1 = (cx + rad).ceil() as isize;
+    let y0 = (cy - rad).floor() as isize;
+    let y1 = (cy + rad).ceil() as isize;
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let dx = x as f64 + 0.5 - cx;
+            let dy = y as f64 + 0.5 - cy;
+            let d = (dx * dx + dy * dy).sqrt();
+            if d < rad {
+                let inten = (1.0 - d / rad).powi(2) * strength;
+                add(
+                    x,
+                    y,
+                    (r as f64 * inten) as i32,
+                    (g as f64 * inten) as i32,
+                    (b as f64 * inten) as i32,
+                );
+            }
+        }
+    }
+}
+
 // ---- oval track geometry ----
 const CX: f64 = 400.0;
 const CY: f64 = 400.0;
@@ -156,7 +205,7 @@ fn place(px: f64, py: f64, tx: f64, ty: f64, lx: f64, ly: f64) -> (f64, f64) {
 }
 
 fn draw_ground() {
-    clear(24, 38, 28);
+    clear(200, 210, 212);
 }
 
 fn draw_track() {
@@ -244,9 +293,9 @@ fn draw_loco(px: f64, py: f64, tx: f64, ty: f64) {
 
 // draw a carriage (local +X = forward)
 fn draw_car(px: f64, py: f64, tx: f64, ty: f64) {
-    let body: u8 = 206;
-    let body_g: u8 = 186;
-    let body_b: u8 = 120;
+    let body: u8 = 64;
+    let body_g: u8 = 116;
+    let body_b: u8 = 196;
     // body
     let (x0, y0) = place(px, py, tx, ty, -34.0, 0.0);
     let (x1, y1) = place(px, py, tx, ty, 30.0, 0.0);
@@ -291,6 +340,188 @@ fn draw_train(u: f64) {
     draw_car(x2, y2, tx2, ty2);
 }
 
+// stamp discs around a circle (ring)
+fn circle(cx: f64, cy: f64, rad: f64, r: u8, g: u8, b: u8, additive: bool) {
+    let steps = (std::f64::consts::TAU * rad / 2.0).ceil().max(8.0) as isize;
+    for i in 0..=steps {
+        let a = i as f64 / steps as f64 * std::f64::consts::TAU;
+        disc(cx + rad * a.cos(), cy + rad * a.sin(), 1.7, r, g, b, additive);
+    }
+}
+
+// ---- Christmas village ----
+
+fn draw_house(cx: f64, cy: f64, s: f64, body: u8, roof: u8) {
+    let half = s / 2.0;
+    // body square (slightly shaded)
+    fill_rect(cx, cy, 1.0, 0.0, 0.0, 1.0, half, half, body, body.wrapping_sub(20), body.wrapping_sub(36));
+    // roof triangle (apex up)
+    fill_tri(cx - half, cy + half * 0.35, cx + half, cy + half * 0.35, cx, cy - s * 0.62, roof, roof.wrapping_sub(30), roof.wrapping_sub(50));
+    // snow on roof
+    fill_tri(cx - half * 0.8, cy + half * 0.28, cx + half * 0.8, cy + half * 0.28, cx, cy - s * 0.52, 238, 242, 240);
+    // door
+    fill_rect(cx, cy + half * 0.82, 1.0, 0.0, 0.0, 1.0, half * 0.16, half * 0.22, 60, 52, 48);
+    // two lit windows (warm) with glow
+    for wx in [cx - half * 0.42, cx + half * 0.42] {
+        let wcol: u8 = 255;
+        let wng: u8 = 210;
+        let wbl: u8 = 120;
+        glow(wx, cy + half * 0.62, half * 0.9, 255, 200, 110, 0.5);
+        fill_rect(wx, cy + half * 0.62, 1.0, 0.0, 0.0, 1.0, half * 0.2, half * 0.16, wcol, wng, wbl);
+    }
+}
+
+fn draw_tree(cx: f64, cy: f64, h: f64) {
+    // trunk
+    fill_rect(cx, cy + h * 0.18, 1.0, 0.0, 0.0, 1.0, h * 0.07, h * 0.12, 96, 72, 52);
+    // three foliage tiers
+    let green: u8 = 52;
+    let green_d: u8 = 34;
+    fill_tri(cx - h * 0.42, cy + h * 0.12, cx + h * 0.42, cy + h * 0.12, cx, cy - h * 0.30, green, green_d, green_d);
+    fill_tri(cx - h * 0.55, cy - h * 0.05, cx + h * 0.55, cy - h * 0.05, cx, cy - h * 0.48, green, green_d, green_d);
+    fill_tri(cx - h * 0.40, cy - h * 0.32, cx + h * 0.40, cy - h * 0.32, cx, cy - h * 0.80, green_d, green_d, green);
+    // snow caps on the tiers
+    fill_tri(cx - h * 0.40, cy + h * 0.10, cx + h * 0.40, cy + h * 0.10, cx, cy - h * 0.24, 226, 232, 232);
+    fill_tri(cx - h * 0.50, cy - h * 0.02, cx + h * 0.50, cy - h * 0.02, cx, cy - h * 0.44, 226, 232, 232);
+    // star on top
+    fill_tri(cx, cy - h * 1.02, cx - h * 0.10, cy - h * 0.90, cx + h * 0.10, cy - h * 0.90, 250, 220, 90);
+}
+
+fn draw_lamp(cx: f64, cy: f64, t: f64) {
+    let flick = 1.0 + 0.10 * (t * 7.0 + cx).sin();
+    // pole base + post
+    disc(cx, cy, 5.0, 60, 56, 52, false);
+    stroke(cx, cy, cx, cy - 14.0, 4.0, 70, 66, 62, false);
+    // lamp head + warm glow (pulsing)
+    glow(cx, cy - 20.0, 26.0 * flick, 255, 200, 110, 0.55);
+    disc(cx, cy - 20.0, 7.0, 255, 236, 170, false);
+    disc(cx, cy - 20.0, 3.0, 255, 250, 220, false);
+}
+
+// carousel that rotates its horses (animatronic)
+fn draw_carousel(cx: f64, cy: f64, t: f64) {
+    let r = 52.0;
+    // base platform
+    disc(cx, cy, r, 92, 74, 58, false);
+    circle(cx, cy, r - 3.0, 150, 120, 80, false);
+    // canopy
+    disc(cx, cy, r * 0.78, 176, 64, 60, false);
+    disc(cx, cy, r * 0.60, 214, 96, 88, false);
+    circle(cx, cy, r * 0.78, 240, 220, 180, false);
+    // rotating poles + horses
+    let horses = 6;
+    let rot = t * 0.9;
+    for k in 0..horses {
+        let a = rot + k as f64 / horses as f64 * std::f64::consts::TAU;
+        let hx = cx + (r * 0.52) * a.cos();
+        let hy = cy + (r * 0.52) * a.sin();
+        // pole to center
+        stroke(cx, cy, hx, hy, 2.5, 120, 100, 70, false);
+        // horse body + head
+        disc(hx, hy, 7.0, 240, 236, 220, false);
+        disc(hx + 6.0, hy - 3.0, 4.0, 240, 236, 220, false);
+        disc(hx, hy - 4.0, 2.0, 180, 120, 80, false);
+    }
+    // central pole
+    disc(cx, cy, 6.0, 120, 100, 70, false);
+}
+
+// clock tower with moving hands (animatronic)
+fn draw_clock_tower(cx: f64, cy: f64, t: f64) {
+    let s = 46.0;
+    let half = s / 2.0;
+    // body
+    fill_rect(cx, cy, 1.0, 0.0, 0.0, 1.0, half, half, 196, 192, 182);
+    // roof
+    fill_tri(cx - half, cy + half * 0.4, cx + half, cy + half * 0.4, cx, cy - s * 0.7, 96, 70, 110);
+    // snow on roof
+    fill_tri(cx - half * 0.8, cy + half * 0.3, cx + half * 0.8, cy + half * 0.3, cx, cy - s * 0.55, 236, 240, 240);
+    // clock face
+    let fr = half * 0.62;
+    disc(cx, cy - half * 0.1, fr, 250, 246, 230, false);
+    circle(cx, cy - half * 0.1, fr, 120, 110, 100, false);
+    // hands (minute fast, hour slow)
+    let min_a = t * 1.2;
+    let hr_a = t * 0.12 + 1.0;
+    let (fx, fy) = (cx, cy - half * 0.1);
+    let (mx0, my0) = (fx + 14.0 * min_a.cos(), fy + 14.0 * min_a.sin());
+    stroke(fx, fy, mx0, my0, 3.0, 40, 40, 50, false);
+    let (hx0, hy0) = (fx + 8.0 * hr_a.cos(), fy + 8.0 * hr_a.sin());
+    stroke(fx, fy, hx0, hy0, 4.0, 40, 40, 50, false);
+    disc(fx, fy, 3.0, 40, 40, 50, false);
+}
+
+// fountain with a spinning water wheel (animatronic)
+fn draw_fountain(cx: f64, cy: f64, t: f64) {
+    let r = 40.0;
+    // basin
+    disc(cx, cy, r, 150, 148, 140, false);
+    disc(cx, cy, r * 0.82, 120, 170, 210, false);
+    // water wheel
+    let wr = r * 0.5;
+    circle(cx, cy, wr, 90, 80, 90, false);
+    let rot = t * 2.4;
+    let paddles = 8;
+    for k in 0..paddles {
+        let a = rot + k as f64 / paddles as f64 * std::f64::consts::TAU;
+        let px = cx + wr * a.cos();
+        let py = cy + wr * a.sin();
+        fill_rect(px, py, -a.sin(), a.cos(), a.cos(), a.sin(), 4.0, 3.0, 120, 110, 100);
+    }
+    disc(cx, cy, 6.0, 90, 80, 90, false);
+    // water jets
+    for k in 0..5 {
+        let a = k as f64 / 5.0 * std::f64::consts::TAU + t * 0.6;
+        let jx = cx + (r * 0.55) * a.cos();
+        let jy = cy + (r * 0.55) * a.sin();
+        disc(jx, jy, 3.0, 170, 210, 240, false);
+    }
+}
+
+// falling snow
+fn draw_snow(t: f64) {
+    let n = 140;
+    for i in 0..n {
+        let x0 = (i * 73) % W;
+        let y0 = (i * 151) % H;
+        let sp = 30.0 + (i % 6) as f64 * 14.0;
+        let drift = 10.0 * (i % 3) as f64;
+        let x = ((x0 as f64 + t * drift) % W as f64) as isize;
+        let y = ((y0 as f64 + t * sp) % H as f64) as isize;
+        let rad = if i % 5 == 0 { 2.0 } else { 1.2 };
+        disc(x as f64, y as f64, rad, 245, 248, 248, false);
+    }
+}
+
+fn draw_village(t: f64) {
+    // inside the oval: animatronic focal points (train circles them)
+    draw_fountain(212.0, 322.0, t);
+    draw_clock_tower(588.0, 322.0, t);
+    draw_carousel(400.0, 404.0, t);
+    // inside trees
+    draw_tree(286.0, 486.0, 62.0);
+    draw_tree(520.0, 486.0, 56.0);
+    draw_tree(400.0, 268.0, 48.0);
+    // outside the oval: framing houses, trees, lamps (warm lit)
+    draw_house(70.0, 96.0, 54.0, 176, 120);
+    draw_house(730.0, 120.0, 58.0, 80, 110);
+    draw_house(96.0, 706.0, 52.0, 214, 96);
+    draw_house(712.0, 690.0, 56.0, 120, 96);
+    draw_tree(150.0, 150.0, 54.0);
+    draw_tree(650.0, 170.0, 60.0);
+    draw_tree(150.0, 650.0, 58.0);
+    draw_tree(660.0, 640.0, 54.0);
+    // lamps around the track
+    draw_lamp(400.0, 168.0, t);
+    draw_lamp(400.0, 640.0, t);
+    draw_lamp(64.0, 400.0, t);
+    draw_lamp(744.0, 400.0, t);
+    draw_lamp(180.0, 236.0, t);
+    draw_lamp(620.0, 236.0, t);
+    draw_lamp(180.0, 572.0, t);
+    draw_lamp(620.0, 572.0, t);
+}
+
 #[no_mangle]
 pub extern "C" fn fb_ptr() -> *mut u8 {
     base()
@@ -306,9 +537,11 @@ pub extern "C" fn render(t: f64, cx: f64, cy: f64, speed: f64, paused: f64) -> i
     let _ = (cx, cy);
     draw_ground();
     draw_track();
+    draw_village(t);
     if paused < 0.5 {
         let u = (t * speed) % 1.0;
         draw_train(u);
     }
+    draw_snow(t);
     0
 }
